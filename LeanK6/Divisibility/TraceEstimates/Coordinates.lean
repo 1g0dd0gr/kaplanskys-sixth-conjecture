@@ -1,0 +1,231 @@
+/-
+Copyright (c) 2026 1goddogr. All rights reserved.
+Released under the Apache License, Version 2.0.
+SPDX-License-Identifier: Apache-2.0
+Authors: 1goddogr
+
+Source: 1goddogr, "Kaplansky's sixth conjecture",
+Hexagon 2612.01429v1 (December 12, 2026).
+https://hexagonmath.org/2612.01429v1
+-/
+/-
+The asymptotic slope in the simple Hom coordinates of §6.1 precedes
+the cost estimates.
+-/
+module
+public import LeanK6.Divisibility.TraceEstimates.Mixed
+
+@[expose] public section
+noncomputable section
+namespace LeanK6.Divisibility
+
+open LeanK6.GroundField LeanK6.Ultra LeanK6.Orthogonal Module Matrix
+open LeanK6.Power.Half LeanK6.Power.Half.Double
+open LeanK6.Flag.TensorSlots hiding Letter Slot
+
+open scoped Kronecker TensorProduct
+
+set_option autoImplicit false
+set_option backward.isDefEq.respectTransparency false
+set_option backward.isDefEq.respectTransparency.types false
+set_option maxHeartbeats 920000
+set_option synthInstance.maxHeartbeats 180000
+set_option synthInstance.maxSize 8192
+set_option maxRecDepth 5500
+
+variable {p : ℕ} [Fact p.Prime] {H ι : Type} [Ring H] [HopfAlgebra (Local p) H]
+  [Fintype ι] [DecidableEq ι] {t : Table ι}
+  {b : Basis ι (Local p) H} {hb : Fits b t}
+  {hs : Function.Involutive (HopfAlgebra.antipode (Local p) (A := H))}
+
+local notation "K" => Local p
+
+open LeanK6.TraceBounds.Center LeanK6.Power Central.Powering
+open Filter Topology
+
+variable {n : ℕ} {d : Fin n → ℕ} [∀ i, NeZero (d i)]
+    {z : Slot (BlockIx d) → Local p} {G : Generators t (read b) (matrixTable d)}
+    {N : ℕ} (Q : Central b hb N) (γ : Block.Realizes.{0} G z)
+    {U V : Letter.{0} t (read b)}
+
+/-- One basis of each fixed space Hom(F(j), F(i)), independent of the word. -/
+abbrev SimpleBases := ∀ i j : Fin n, Basis (Fin (finrank (Local p)
+  (arrows (γ.simpF j).R (γ.simpF i).R))) (Local p) (arrows (γ.simpF j).R (γ.simpF i).R)
+
+def fixedBases : SimpleBases γ := (Q.price_in_simple_bases γ).choose
+
+/-- b(f) in the chosen bases. Empty coordinate families have infimum +∞. -/
+def coordB (B : SimpleBases γ) (u : Form b hb U) (v : Form b hb V) (f : arrows U.R V.R) :
+    WithTop ℝ :=
+  Finset.univ.inf fun i : Q.Cell γ v =>
+    Finset.univ.inf fun j : Q.Cell γ u =>
+      Finset.univ.inf fun k => ν p ((B i.1 j.1).repr (Q.homPart γ u v f i j) k)
+
+/-- For this particular choice of fixed bases the coordinate minimum
+also equals the minimum over entries of the rectangular blocks. -/
+theorem coordB_price (u : Form b hb U) (v : Form b hb V) (f : arrows U.R V.R) :
+    coordB Q γ (fixedBases Q γ) u v f = Q.price γ u v f.val := by
+  apply eq_of_forall_le_iff
+  intro a
+  rw [(Q.price_in_simple_bases γ).choose_spec u v f a]
+  simp only [coordB,fixedBases,Finset.le_inf_iff,Finset.mem_univ,forall_const]
+
+/-- b of the ordered k-fold tensor power, with degree zero the identity. -/
+def coordPower (u : Form b hb U) (v : Form b hb V) (f : arrows U.R V.R) (k : ℕ) :
+    WithTop ℝ :=
+  coordB Q γ (fixedBases Q γ) (label u k) (label v k)
+    ⟨_,tower_mem (fun _ : Fin k => f)⟩
+
+theorem power_price (u : Form b hb U) (v : Form b hb V) (f : arrows U.R V.R) (k : ℕ) :
+    coordPower Q γ u v f k = (words Q γ u v).pure f k :=
+  coordB_price Q γ (label u k) (label v k) ⟨_,tower_mem (fun _ : Fin k => f)⟩
+
+/-- The norm s of §6.1 presented as a limit. The limit argument below
+proves that untopD is only applied to finite values for nonzero f. -/
+def coordCost (u : Form b hb U) (v : Form b hb V) (f : arrows U.R V.R) : WithTop ℝ := by
+  classical
+  exact if f = 0 then ⊤ else ↑(limUnder atTop
+    (fun k : ℕ => (coordPower Q γ u v f k).untopD 0 / k) : ℝ)
+
+variable {Q γ} (L : Q.Ledger γ) (hQ : Q.Ribbon hs)
+include hQ
+
+theorem coordinate_limit (u : Form b hb U) (v : Form b hb V) (f : arrows U.R V.R)
+    (hf : f ≠ 0) :
+    (∀ k, coordPower Q γ u v f k ≠ ⊤) ∧
+    Tendsto (fun k : ℕ => (coordPower Q γ u v f k).untopD 0 / k) atTop
+      (𝓝 ((words Q γ u v).rate (42*L.C) f)) := by
+  simp_rw [power_price]
+  exact ⟨((L.coarse hQ u v).paired f hf).1,(L.coarse hQ u v).limit hf⟩
+
+theorem coordCost_eq (u : Form b hb U) (v : Form b hb V) :
+    coordCost Q γ u v = L.cost u v := by
+  ext f
+  by_cases hf : f = 0
+  · subst f
+    simp [coordCost,Central.Ledger.cost,Words.stable_zero]
+  rw [coordCost,ite_eq_right hf,(coordinate_limit L hQ u v f hf).2.limUnder_eq,
+    Central.Ledger.cost,Words.stable_ne_zero _ hf]
+
+open Central (Fee)
+
+/-- b ≤ s + 49C. The degree-one tensor has a trailing tensor unit,
+so the first comparison carries the extra 7C. -/
+theorem coordCost_lower (u : Form b hb U) (v : Form b hb V) (f : arrows U.R V.R) :
+    Fee (49*L.C) (coordB Q γ (fixedBases Q γ) u v f) (coordCost Q γ u v f) := by
+  rw [coordB_price,coordCost_eq L hQ]
+  exact ((L.initial hQ u v f).trans (s := 42*L.C)
+    ((L.coarse hQ u v).pure_one f).1).widen (by linarith only)
+
+omit hQ in
+/-- On ordered powers the trace identity has zero error in these bases. -/
+theorem coordPower_trace (Q : Central b hb N) (γ : Block.Realizes.{0} G z)
+    (u : Form b hb U) (v : Form b hb V)
+    (f : arrows U.R V.R) (g : arrows V.R U.R) (k : ℕ) :
+    coordPower Q γ v u g k + coordPower Q γ u v f k ≤ ν p (Matrix.trace (g.val*f.val)^k) := by
+  rw [power_price,power_price,← tower_trace (b:=b) (hb:=hb) f g k]
+  exact (Q.price_comp γ (label u k) (label v k) (label u k)
+    (tower b hb V U k (fun _ => g)) (tower b hb U V k (fun _ => f))).trans
+    (Q.price_trace γ (label u k) _)
+
+include L in
+theorem coordCost_trace (u : Form b hb U) (v : Form b hb V)
+    (f : arrows U.R V.R) (g : arrows V.R U.R) :
+    coordCost Q γ v u g + coordCost Q γ u v f ≤ ν p (Matrix.trace (g.val*f.val)) := by
+  rw [coordCost_eq L hQ,coordCost_eq L hQ]
+  apply (L.coarse hQ v u).trace (L.coarse hQ u v) _ _ _ (D := 0)
+  intro k
+  rw [WithTop.coe_zero,zero_add,← power_price,← power_price]
+  exact coordPower_trace Q γ u v f g k
+
+variable (u : Form b hb U) (v : Form b hb V)
+    (e : arrows V.R U.R ≃ₗ[Local p] Dual (Local p) (arrows U.R V.R))
+    (he : ∀ f g, e f g = Matrix.trace (f.val * g.val))
+
+include he in
+/-- Infimum over opposite arrows. Together with coordCost_lower this
+gives b − C₀ ≤ s ≤ s♯ ≤ b♯ + C₀ (here C₀ = 49C). -/
+theorem coordCost_sharp (g : arrows V.R U.R) :
+    coordCost Q γ v u g ≤ Orthogonal.dual (ν p) (coordCost Q γ u v) (e g) ∧
+    Fee (49*L.C) (Orthogonal.dual (ν p) (coordCost Q γ u v) (e g))
+      (Orthogonal.dual (ν p) (coordB Q γ (fixedBases Q γ) u v) (e g)) := by
+  have h : IsNorm (ν p) (coordCost Q γ u v) := by
+    rw [coordCost_eq L hQ]
+    exact stable_mixed L hQ u v
+  constructor
+  · apply (h.dual_iff (local_balls p) (ν_surjective p) _ _).mpr
+    intro f
+    rw [he]
+    exact coordCost_trace L hQ u v f g
+  · have hb : IsNorm (ν p) (coordB Q γ (fixedBases Q γ) u v) := by
+      rw [show coordB Q γ (fixedBases Q γ) u v = Q.under γ u v from
+        funext (coordB_price Q γ u v)]
+      exact Q.under_norm γ u v
+    exact dual_compare _ _ hb h (local_balls p) (ν_surjective p) (49*L.C)
+      (coordCost_lower L hQ u v) (e g)
+
+include he in
+/-- The upper bound follows from s♯ ≤ b♯ + 49C, b♯ ≤ b + C,
+and one more use of b ≤ s + 49C. -/
+theorem coordCost_gap :
+    PairingGap (ν p) (coordCost Q γ u v) (coordCost Q γ v u) e
+      ((99*L.C : ℝ) : WithTop ℝ) where
+  lower g := (coordCost_sharp L hQ u v e he g).1
+  upper g := by
+    have h : Fee L.C (Orthogonal.dual (ν p) (coordB Q γ (fixedBases Q γ) u v) (e g))
+        (coordB Q γ (fixedBases Q γ) v u g) := by
+      rw [show coordB Q γ (fixedBases Q γ) u v = Q.under γ u v from
+        funext (coordB_price Q γ u v),coordB_price]
+      exact L.dual_upper v u e he g
+    exact (((coordCost_sharp L hQ u v e he g).2.trans h).trans
+      (coordCost_lower L hQ v u g)).widen (s := 99*L.C) (by linarith only)
+
+include L in
+/-- s(f^⊗k) = k s(f), including k = 0. We may use the two-arrow
+tensor identity here, since its proof uses only the coarse estimates. -/
+theorem coordCost_power (f : arrows U.R V.R) (k : ℕ) :
+    coordCost Q γ (label u k) (label v k) ⟨_,tower_mem (fun _ : Fin k => f)⟩ =
+      k • coordCost Q γ u v f := by
+  simp only [coordCost_eq L hQ]
+  induction k with
+  | zero => rw [zero_smul]; exact L.cost_unit hQ
+  | succ k ih =>
+    rw [succ_nsmul',← ih]
+    exact L.cost_tensor hQ u v (label u k) (label v k) f
+      ⟨_,tower_mem (fun _ : Fin k => f)⟩
+
+omit hQ in
+theorem cancel_power_error {x y : WithTop ℝ} {c : ℝ}
+    (h : ∀ k : ℕ, k • x ≤ (c : WithTop ℝ) + k • y) : x ≤ y := by
+  by_cases hy : y = ⊤
+  · rw [hy]; exact le_top
+  have h1 := h 1
+  rw [one_smul,one_smul] at h1
+  have hx := ne_top_of_le_ne_top (WithTop.add_ne_top.mpr ⟨WithTop.coe_ne_top,hy⟩) h1
+  obtain ⟨r,rfl⟩ := WithTop.ne_top_iff_exists.mp hx
+  obtain ⟨s,rfl⟩ := WithTop.ne_top_iff_exists.mp hy
+  apply WithTop.coe_le_coe.mpr
+  by_contra! hs
+  obtain ⟨k,hk⟩ := exists_nat_gt (c / (r-s))
+  have h' := (div_lt_iff₀ (sub_pos.mpr hs)).mp hk
+  have hk' := h k
+  rw [← WithTop.coe_nsmul,← WithTop.coe_nsmul,← WithTop.coe_add,WithTop.coe_le_coe,
+    nsmul_eq_mul,nsmul_eq_mul] at hk'
+  linarith only [hk',h']
+
+include L in
+/-- The estimate b(Fa) ≥ r(a) − 2C on ordered powers implies the
+exact inequality s(Fa) ≥ r(a) after division by their length. -/
+theorem coordCost_central (f : Maps U V) :
+    Q.r u v f ≤ coordCost Q γ u v ⟨f.val,f.property.1⟩ := by
+  apply cancel_power_error (c := 2*L.C + 49*L.C)
+  intro k
+  let a : arrows U.R V.R := ⟨f.val,f.property.1⟩
+  have r : Fee (2*L.C) (k • Q.r u v f) (coordPower Q γ u v a k) := by
+    rw [power_price]
+    exact L.incoming hQ u v f k
+  rw [← coordCost_power L hQ u v _ k]
+  exact r.trans (coordCost_lower L hQ (label u k) (label v k)
+    ⟨_,tower_mem (fun _ : Fin k => a)⟩)
+
+end LeanK6.Divisibility

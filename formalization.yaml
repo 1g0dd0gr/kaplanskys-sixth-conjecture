@@ -1,0 +1,78 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/v0.4.schema.json
+version: "v0.4"
+project:
+  name: "Kaplansky's sixth conjecture"
+  authors: ["1goddogr"]
+  responsible_maintainers: ["1goddogr"]
+  license: "Apache-2.0"
+  description: >-
+    We prove Kaplansky's sixth conjecture, which states that
+    for a finite-dimensional semisimple Hopf algebra H over an algebraically closed field of characteristic zero and every simple H-module V, 
+    the dimension of V divides the dimension of H.
+classification:
+  arxiv: ["math.QA"]
+  msc2020: ["16T05", "18M20"]
+sources:
+  - title: "Kaplansky's sixth conjecture"
+    authors: ["1goddogr"]
+    id: "Hexagon 2612.01429v1"
+    location: "https://hexagonmath.org/2612.01429v1"
+    type: paper
+    relationship: formalizes
+related_formalizations:
+  - id: "https://github.com/resolutionorg/hironaka"
+    relationship: builds-on
+status:
+  scope: >-
+    Formalization of the proof of Kaplansky's sixth conjecture,
+    following the source paper's mathematical argument and including
+    the intermediate results needed from Sections 2-7.
+    Results from the cited literature are formalized only in the forms required by the proof.
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: [propext, Classical.choice, Quot.sound]
+automation:
+  methods:
+    - method: agent
+      framework: Dots (OpenAI)
+      tool_setup: >-
+        Hoshigumo-chan (OpenAI Dot) assisted the author through
+        multi-agent mathematical research, proof development,
+        Lean 4 formalization, and audits of the correspondence
+        between the formalization and the source paper.
+    - method: agent
+      models: [GPT-6.2 Astra, GPT-6.3 Astra]
+      framework: "Codex (OpenAI)"
+      tool_setup: >-
+        Lean 4, Mathlib, and Lake for proof implementation,
+        build verification, and source correspondence audits.
+    - method: agent
+      models: [Opus 5.5, Opus 5.6]
+      framework: "Claude (Anthropic)"
+      tool_setup: >-
+        Lean 4, Mathlib, and Lake for proof implementation,
+        build verification, and source correspondence audits.
+      prompting_notes: >-
+        Preserve the mathematical argument of the source paper,
+        including its intermediate results and the hypotheses of
+        cited theorems. Alternative proofs of the required cited
+        results are permitted. Discharge all proof obligations
+        without additional axioms.
+fidelity:
+  divergences: >-
+    All numbered results in Sections 2-7 of the source paper have corresponding Lean theorems.
+    When invoking results from the cited papers, we prove the cases needed in the source paper,
+    sometimes by different arguments from those in the cited papers.
+review:
+  status: agent-reviewed
+  reviewers: [Hoshigumo-chan (OpenAI Dot), GPT-6.3 Astra, Opus 5.6]
+  notes: >-
+    The author verified that the formal statement of the main theorem is exactly the theorem stated in the source paper.
+    AI agents audited the correspondence between the formalization and the source paper.
+alignment:
+  statements:
+    - source: "Hexagon 2612.01429v1, Section 7, final theorem"
+      lean: kaplanskys_sixth_conjecture
+      module: Solution
+      status: proved
+acknowledgements: "Lean, Mathlib, and the Resolution project's Hironaka formalization."
